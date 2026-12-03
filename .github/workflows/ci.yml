@@ -57,45 +57,14 @@ on:
   workflow_dispatch:
 
 jobs:
+  resolve:
+    uses: pleme-io/substrate/.github/workflows/runner-resolve.yml@main
+
   test:
-    name: cargo test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      # Cargo pulls `synthesizer-core` and `iac-forge` as PRIVATE git
-      # dependencies. Force the real git binary so the url.insteadOf rewrite
-      # below is honored — cargo's bundled libgit2 backend ignores it.
-      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
-
+    needs: resolve
+    runs-on: ${{ needs.resolve.outputs.runner }}
     steps:
-      - name: Checkout ruby-synthesizer
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: pleme-io/actions/nix-rust-tests@main
         with:
-          # This workflow never pushes, and a persisted this-repo credential
-          # would otherwise shadow the BOT_PAT rewrite below by prefix match.
-          persist-credentials: false
-
-      - name: Configure git credentials for private cargo git dependencies
-        # The BOT_PAT > GITHUB_TOKEN order and the load-bearing
-        # extraheader-unset live in the action, once, which is what its own
-        # description says it exists for.
-        uses: pleme-io/actions/git-credentials@main
-        with:
-          bot-pat: ${{ secrets.BOT_PAT }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: rustc / cargo version
-        run: cargo --version && rustc --version
-
-      # Guards the surface a consumer gets WITHOUT the optional iac-bridge
-      # feature — the one thing the `--all-features` run below cannot see.
-      - name: cargo build --lib (default features)
-        run: cargo build --lib
-
-      - name: cargo test --all-targets --all-features
-        run: cargo test --all-targets --all-features
-
-      # `--all-targets` excludes doctests; src/lib.rs ships a real one.
-      - name: cargo test --doc --all-features
-        run: cargo test --doc --all-features
+          github-token: ${{ secrets.BOT_PAT || secrets.GITHUB_TOKEN }}
